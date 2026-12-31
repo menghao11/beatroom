@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#100f15">
+  <meta name="description" content="在第一人称 3D 鼓房里，从基础节拍练到架子鼓过门。">
+  <title>BEATROOM 鼓房 · 3D 架子鼓</title>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 11v2m4-5v8m5-13v18m5-14v10m4-7v4"/></svg></span><div><strong>BEATROOM</strong><span>鼓房</span></div></div>
+    <div class="nav" aria-label="练习模式"><button id="lesson-mode" class="active" aria-pressed="true">节奏课程</button><button id="free-mode" aria-pressed="false">自由演奏</button></div>
+    <div class="tools"><button id="help" class="icon" title="操作说明" aria-label="操作说明"></button><button id="sound" class="icon" aria-pressed="true" title="关闭声音" aria-label="关闭声音"></button></div>
+  </header>
+  <main class="layout">
+    <div class="workspace">
+      <section class="stage" aria-label="第一人称 3D 鼓组">
+        <div id="scene"></div>
+        <div id="markers"></div>
+        <div class="stage-shade"></div>
+        <div class="scene-title"><span class="live-dot"></span> 第一人称视角</div>
+        <div class="beat-feedback" id="feedback" role="status" aria-live="polite"></div>
+        <div class="stage-footer"><span>点击鼓面或按键演奏 <i></i> 拖动切换视角</span><button id="reset-view" class="icon" title="恢复初始视角" aria-label="恢复初始视角"></button></div>
+        <div class="scene-loading" id="scene-loading">正在载入鼓组…</div>
+      </section>
+      <section class="practice panel" aria-label="节拍练习">
+        <div class="practice-header">
+          <div><h2 id="grid-title">节拍练习</h2><p id="grid-subtitle">光标经过高亮音符时，敲击对应的鼓。</p></div>
+          <div class="transport">
+            <button id="metronome" class="icon selected" aria-label="关闭节拍器" title="关闭节拍器" aria-pressed="true"></button>
+            <div class="tempo"><button id="slower" aria-label="速度减 5 BPM">−</button><span><strong id="bpm">65</strong> BPM</span><button id="faster" aria-label="速度加 5 BPM">+</button></div>
+            <button id="play" class="primary"></button>
+          </div>
+        </div>
+        <div id="sequencer"></div>
+        <div class="practice-footer"><span id="bar-status">第 1 / 4 小节</span><span>空格键开始 / 停止</span></div>
+      </section>
+    </div>
+    <aside class="sidebar">
+      <section class="lesson-panel panel">
+        <div class="section-heading"><h2>课程</h2><span id="progress-count">0 / 4 完成</span></div>
+        <div class="progress" role="progressbar" aria-label="课程进度" aria-valuemin="0" aria-valuemax="4" aria-valuenow="0"><div id="progress-fill"></div></div>
+        <div id="lesson-list"></div>
+      </section>
+      <section class="detail panel">
+        <div id="detail-eyebrow" class="eyebrow">第 01 课</div>
+        <h2 id="detail-title"></h2>
+        <p id="detail-description"></p>
+        <div class="lesson-tip" id="lesson-tip"></div>
+        <button id="demo" class="secondary"></button>
+      </section>
+      <section class="keys panel"><h2>打击键位</h2><div id="key-list"></div></section>
+    </aside>
+  </main>
+  <dialog id="help-dialog">
+    <form method="dialog">
+      <button class="dialog-close icon" aria-label="关闭">×</button>
+      <h2>怎么玩</h2>
+      <p>点击 3D 鼓面，或用右侧列出的键位敲鼓。拖动鼓房调整视角。</p>
+      <p>课程可以先听示范，再点击「开始练习」。等四拍预备结束，跟着光标敲击高亮音符。同一列有多个音符时请同时敲击。</p>
+      <p>每轮共四小节，准确率达到 75% 即完成该课。自由演奏可以打开节拍器，按自己的节奏练习。</p>
+    </form>
+  </dialog>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

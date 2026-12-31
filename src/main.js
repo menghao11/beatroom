@@ -1,0 +1,282 @@
+import './style.css';
+import { audioClock, mute, sound, transportOutput } from './audio.js';
+import { drums, judge, lessons, patternAt, targetsFor, totalBars } from './lessons.js';
+import { createStudio } from './scene.js';
+
+const $ = id => document.getElementById(id);
+const icons = {
+  help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .1c0 1.9-2.5 2-2.5 4M12 16h.01"/>',
+  sound:'<path d="M4 9v6h4l5 4V5L8 9H4m12 1a3 3 0 0 1 0 4m2-7a7 7 0 0 1 0 10"/>',
+  mute:'<path d="M4 9v6h4l5 4V5L8 9H4m12 1 5 5m0-5-5 5"/>',
+  reset:'<path d="M5 11a7 7 0 1 1 2 6M5 5v6h6"/>',
+  metro:'<path d="M9 4h5l5 16H5L9 4Zm2 12 5-9m-.8 1.5 2.3 1.3"/>',
+  play:'<path d="m8 5 12 7-12 7z" fill="currentColor" stroke="none"/>',
+  stop:'<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/>',
+  tip:'<path d="M9 18h6m-5 3h4M8 14a6 6 0 1 1 8 0l-1 2H9z"/>',
+};
+const icon = name => `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[name]}</svg>`;
+function button(id, glyph, label = '') {
+  $(id).innerHTML = icon(glyph) + (label ? `<span>${label}</span>` : '');
+}
+button('help','help');
+button('sound','sound');
+button('reset-view','reset');
+button('metronome','metro');
+
+const storageKey = 'beatroom.completed.v1';
+let completed = new Set();
+try {
+  const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
+  if (Array.isArray(saved)) completed = new Set(saved.filter(id => Number.isInteger(id) && id >= 0 && id < lessons.length));
+} catch {
+  // The site remains playable when local browser storage is unavailable.
+}
+const selection = { index:0, mode:'lesson', bpm:lessons[0].bpm, metro:true, muted:false };
+const currentLesson = () => lessons[selection.index];
+const drumByKey = new Map(drums.map(drum => ['Key' + drum.key,drum.id]));
+let run = null;
+let renderedBar = -1;
+let messageTimer;
+const hitTimers = new Map();
+const studio = createStudio($('scene'),$('markers'),$('scene-loading'),strike);
+const orderedDrums = [drums[2],drums[1],drums[0],...drums.slice(3)];
+const gridLabels = [1,'和',2,'和',3,'和',4,'和'];
+
+function message(text, lingering = false) {
+  clearTimeout(messageTimer);
+  $('feedback').textContent = text;
+  if (!lingering) messageTimer = setTimeout(() => { $('feedback').textContent = ''; }, 850);
+}
+function drumButton(drum, cssClass) {
+  return `<button class="${cssClass}" data-hit="${drum.id}" style="--drum:${drum.color}"><kbd>${drum.key}</kbd><span>${drum.label}</span></button>`;
+}
+$('key-list').innerHTML = orderedDrums.map(drum => drumButton(drum,'key-item')).join('');
+
+function renderSidebar() {
+  $('progress-count').textContent = `${completed.size} / ${lessons.length} 完成`;
+  $('progress-fill').style.width = 100 * completed.size / lessons.length + '%';
+  $('progress-fill').parentElement.setAttribute('aria-valuenow',completed.size);
+  $('lesson-list').innerHTML = lessons.map((lesson,index) => {
+    const number = String(index+1).padStart(2,'0');
+    const active = selection.mode === 'lesson' && index === selection.index;
+    return `<button type="button" data-lesson="${index}" class="lesson${active?' active':''}${completed.has(index)?' done':''}" aria-pressed="${active}"><span class="lesson-number">${number}</span><span><strong>${lesson.title}</strong><small>${lesson.summary}</small></span><span class="tag">${completed.has(index)?'已完成':lesson.tag}</span></button>`;
+  }).join('');
+  const lesson = currentLesson();
+  const free = selection.mode === 'free';
+  $('detail-eyebrow').textContent = free ? '自由演奏' : `第 ${String(selection.index+1).padStart(2,'0')} 课`;
+  $('detail-title').textContent = free ? '按自己的节奏练' : lesson.title;
+  $('detail-description').textContent = free ? '八件鼓和镲都可以单独演奏。打开节拍器，试着用不同组合创造自己的节奏。' : lesson.description;
+  $('lesson-tip').textContent = free ? '点击鼓组、下方鼓垫或使用键盘开始演奏。' : lesson.tip;
+  $('demo').hidden = free;
+}
+
+function renderControls() {
+  const free = selection.mode === 'free';
+  $('lesson-mode').classList.toggle('active',!free);
+  $('free-mode').classList.toggle('active',free);
+  $('lesson-mode').setAttribute('aria-pressed',!free);
+  $('free-mode').setAttribute('aria-pressed',free);
+  $('bpm').textContent = selection.bpm;
+  $('slower').disabled = !!run || selection.bpm <= 40;
+  $('faster').disabled = !!run || selection.bpm >= 160;
+  $('grid-title').textContent = free ? '自由演奏' : '节拍练习';
+  $('grid-subtitle').textContent = free ? '选择鼓垫或使用键盘演奏。' : '光标经过亮起的音符时，敲击对应的鼓。';
+  button('play',run && run.mode !== 'demo' ? 'stop' : 'play',run && run.mode !== 'demo' ? '停止' : free ? '开始计拍' : '开始练习');
+  button('demo',run?.mode === 'demo' ? 'stop' : 'play',run?.mode === 'demo' ? '停止示范' : '听节奏示范');
+  $('metronome').classList.toggle('selected',selection.metro);
+  $('metronome').setAttribute('aria-pressed',selection.metro);
+  const metroLabel = selection.metro ? '关闭节拍器声音' : '打开节拍器声音';
+  $('metronome').title = metroLabel;
+  $('metronome').setAttribute('aria-label',metroLabel);
+}
+function grid(bar, active = -1) {
+  if (renderedBar !== bar) {
+    renderedBar = bar;
+    const lesson = currentLesson();
+    const pattern = patternAt(lesson, bar % totalBars);
+    if (selection.mode === 'free') {
+      $('sequencer').innerHTML = `<div class="free-grid">${orderedDrums.map(drum => drumButton(drum,'pad')).join('')}</div>`;
+    } else {
+      const rows = orderedDrums.filter(drum => lesson.pattern.some(phrase => drum.id in phrase));
+      $('sequencer').innerHTML = '<div class="beat-grid"><span></span>'
+        + gridLabels.map((label,index) => `<span class="grid-count" data-step="${index}">${label}</span>`).join('')
+        + rows.map(drum => `<div class="grid-label"><kbd>${drum.key}</kbd>${drum.label}</div>`
+          + gridLabels.map((_,index) => {
+            const note = pattern[drum.id]?.includes(index);
+            return `<span class="slot${note?' note':''}" data-step="${index}" style="--drum:${drum.color}"${note?` role="img" aria-label="${drum.label}，第 ${Math.floor(index/2)+1} 拍${index%2?'后半拍':''}"`:''}></span>`;
+          }).join('')).join('') + '</div>';
+    }
+  }
+  $('sequencer').querySelectorAll('[data-step]').forEach(cell => {
+    cell.classList.toggle('on',Number(cell.dataset.step) === active);
+  });
+  $('bar-status').textContent = selection.mode === 'free'
+    ? (run ? `第 ${bar+1} 小节 · 第 ${Math.floor(Math.max(0,active)/2)+1} 拍` : '4/4 拍')
+    : `第 ${bar+1} / ${totalBars} 小节`;
+}
+function configure(mode,index = selection.index) {
+  stop();
+  selection.mode = mode;
+  selection.index = index;
+  selection.bpm = currentLesson().bpm;
+  renderedBar = -1;
+  renderSidebar();
+  renderControls();
+  grid(0);
+}
+
+function animateHit(id) {
+  studio?.hit(id);
+  clearTimeout(hitTimers.get(id));
+  document.querySelectorAll(`[data-hit="${id}"]`).forEach(node => node.classList.add('hit'));
+  hitTimers.set(id,setTimeout(() => {
+    document.querySelectorAll(`[data-hit="${id}"]`).forEach(node => node.classList.remove('hit'));
+    hitTimers.delete(id);
+  },190));
+}
+function strike(id) {
+  const clock = audioClock();
+  if (clock.state !== 'running') clock.resume().catch(console.error);
+  sound(id);
+  animateHit(id);
+  if (run?.mode !== 'practice' || clock.currentTime < run.start-run.window) return;
+  const result = judge(run.notes,id,clock.currentTime,run.window);
+  if (!result) run.extras++;
+  message(result || '未对上节拍');
+}
+function schedule() {
+  if (!run) return;
+  const now = run.clock.currentTime;
+  const horizon = now + .12;
+  while (run.next < run.limit && run.start + run.next * run.step <= horizon) {
+    const slot = run.next++;
+    const when = run.start + slot * run.step;
+    if (when < now - .05) continue;
+    if (slot % 2 === 0 && (selection.metro || slot < 0)) {
+      sound(slot % 8 === 0 ? 'accent' : 'click', when, run.bus);
+    }
+    if (run.mode === 'demo' && slot >= 0) {
+      const pattern = patternAt(currentLesson(),Math.floor(slot/8));
+      for (const [id,hits] of Object.entries(pattern)) {
+        if (hits.includes(slot%8)) sound(id,when,run.bus);
+      }
+    }
+  }
+}
+
+function track() {
+  if (!run) return;
+  const now = run.clock.currentTime;
+  const slot = Math.floor((now-run.start+.001)/run.step);
+  if (run.mode === 'practice') {
+    for (const note of run.notes) {
+      if (!note.result && note.time < now-run.window) note.result = '漏击';
+    }
+  }
+  if (slot >= run.limit) {
+    const previous = run;
+    stop(false);
+    if (previous.mode === 'practice') {
+      const correct = previous.notes.filter(note => note.result && note.result !== '漏击').length;
+      const score = Math.round(100 * correct / (previous.notes.length + previous.extras));
+      if (score >= 75) {
+        completed.add(selection.index);
+        try { localStorage.setItem(storageKey,JSON.stringify([...completed])); } catch {}
+        renderSidebar();
+      }
+      message(`准确率 ${score}% · ${score >= 75 ? '本课已完成' : '再练一轮'}`,true);
+    } else {
+      message('示范结束');
+    }
+    return;
+  }
+  if (slot !== run.slot) {
+    run.slot = slot;
+    if (slot < 0) {
+      message(`预备 ${Math.min(4,Math.ceil(-slot/2))}`,true);
+    } else {
+      if (slot === 0) message('');
+      const bar = Math.floor(slot/8);
+      grid(bar,slot%8);
+      const ids = run.mode === 'free' ? [] : Object.entries(patternAt(currentLesson(),bar))
+        .filter(([,hits]) => hits.includes(slot%8)).map(([id]) => id);
+      studio?.cue(ids);
+      if (run.mode === 'demo') ids.forEach(animateHit);
+    }
+  }
+  run.frame = requestAnimationFrame(track);
+}
+function stop(resetGrid = true) {
+  if (run) {
+    run.bus.disconnect();
+    clearInterval(run.timer);
+    cancelAnimationFrame(run.frame);
+    run = null;
+  }
+  studio?.cue([]);
+  message('');
+  if (resetGrid) grid(0);
+  else grid(Math.max(0,renderedBar));
+  renderControls();
+}
+function toggle(mode) {
+  if (run?.mode === mode) {
+    stop();
+    return;
+  }
+  stop();
+  const clock = audioClock();
+  if (clock.state !== 'running') clock.resume().catch(console.error);
+  const step = 30/selection.bpm;
+  const next = mode === 'practice' ? -8 : 0;
+  const start = clock.currentTime + .07 - next*step;
+  run = {
+    clock, mode, step, next, start, slot:NaN, limit:mode === 'free' ? Infinity : totalBars*8,
+    window:Math.min(.20,step*.48), bus:transportOutput(), notes:mode === 'practice' ? targetsFor(currentLesson(),selection.bpm,start) : [], extras:0,
+  };
+  run.timer = setInterval(schedule,25);
+  renderControls();
+  schedule();
+  track();
+}
+
+$('lesson-list').addEventListener('click',event => {
+  const selected = event.target.closest('[data-lesson]');
+  if (selected) configure('lesson',Number(selected.dataset.lesson));
+});
+for (const id of ['key-list','sequencer']) $(id).addEventListener('click',event => {
+  const pad = event.target.closest('[data-hit]');
+  if (pad) strike(pad.dataset.hit);
+});
+$('lesson-mode').addEventListener('click',() => { if (selection.mode !== 'lesson') configure('lesson'); });
+$('free-mode').addEventListener('click',() => { if (selection.mode !== 'free') configure('free'); });
+$('slower').addEventListener('click',() => { selection.bpm = Math.max(40,selection.bpm-5); renderControls(); });
+$('faster').addEventListener('click',() => { selection.bpm = Math.min(160,selection.bpm+5); renderControls(); });
+$('play').addEventListener('click',() => toggle(selection.mode === 'free' ? 'free' : 'practice'));
+$('demo').addEventListener('click',() => toggle('demo'));
+$('sound').addEventListener('click',() => {
+  selection.muted = !selection.muted;
+  mute(selection.muted);
+  button('sound',selection.muted?'mute':'sound');
+  const label = selection.muted ? '打开声音' : '关闭声音';
+  $('sound').title = label;
+  $('sound').setAttribute('aria-label',label);
+  $('sound').setAttribute('aria-pressed',!selection.muted);
+});
+$('metronome').addEventListener('click',() => { selection.metro = !selection.metro; renderControls(); });
+$('reset-view').addEventListener('click',() => studio?.reset());
+$('help').addEventListener('click',() => $('help-dialog').showModal());
+window.addEventListener('keydown',event => {
+  if (event.repeat || event.metaKey || event.ctrlKey || event.altKey || $('help-dialog').open) return;
+  if (event.code === 'Space') {
+    event.preventDefault();
+    toggle(run?.mode || (selection.mode === 'free' ? 'free' : 'practice'));
+  } else if (drumByKey.has(event.code)) {
+    event.preventDefault();
+    strike(drumByKey.get(event.code));
+  }
+});
+document.addEventListener('visibilitychange',() => { if (document.hidden && run) stop(); });
+renderSidebar();
+renderControls();
+grid(0);
