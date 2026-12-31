@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#100f15">
   <meta name="description" content="在第一人称 3D 鼓房里，从基础节拍练到架子鼓过门。">
   <title>BEATROOM 鼓房 · 3D 架子鼓</title>
-  <script type="module" crossorigin src="./assets/index-D2zGOW4s.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-Dm7wyv3n.css">
+  <script type="module" crossorigin src="./assets/index-Cy2TW4kr.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DZNa6wQj.css">
 </head>
 <body>
   <header class="topbar">
@@ -21,6 +21,9 @@
         <div id="scene"></div>
         <div id="markers"></div>
         <div class="stage-shade"></div>
+        <div class="fairy-layer" aria-hidden="true">
+          <div class="fairy-flight"><img id="fairy" src="./images/beat-fairy.png" alt="" width="92" height="92"></div>
+        </div>
         <div class="scene-title"><span class="live-dot"></span> 第一人称视角</div>
         <div class="beat-feedback" id="feedback" role="status" aria-live="polite"></div>
         <div class="stage-footer"><span>点击鼓面或按键演奏 <i></i> 拖动切换视角</span><button id="reset-view" class="icon" title="恢复初始视角" aria-label="恢复初始视角"></button></div>
@@ -35,6 +38,12 @@
             <button id="play" class="primary"></button>
           </div>
         </div>
+        <dl class="scoreboard" id="scoreboard" aria-label="本课得分">
+          <div><dt>得分</dt><dd id="score-points">0</dd></div>
+          <div><dt id="combo-label">连击</dt><dd id="score-combo">0</dd></div>
+          <div class="score-multiplier"><dt>倍率</dt><dd id="score-multiplier">×1</dd></div>
+          <div><dt>本课最高分</dt><dd id="score-best">—</dd></div>
+        </dl>
         <div id="sequencer"></div>
         <div class="practice-footer"><span id="bar-status">第 1 / 4 小节</span><span>空格键开始 / 停止</span></div>
       </section>
@@ -61,6 +70,7 @@
       <h2>怎么玩</h2>
       <p>点击 3D 鼓面，或用右侧列出的键位敲鼓。拖动鼓房调整视角。</p>
       <p>课程可以先听示范，再点击「开始练习」。等四拍预备结束，跟着光标敲击高亮音符。同一列有多个音符时请同时敲击。</p>
+      <p>准拍得 100 分，偏早或偏晚但仍在判定范围内得 70 分。连击达到 5、10、15 时，单次得分分别变为 2、3、4 倍。漏击或敲错会重新计算连击。</p>
       <p>每轮共四小节，准确率达到 75% 即完成该课。自由演奏可以打开节拍器，按自己的节奏练习。</p>
     </form>
   </dialog>
