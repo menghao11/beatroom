@@ -16,3 +16,73 @@ dialog{width:min(420px,calc(100vw - 32px));border:1px solid var(--line);border-r
 @media(max-width:740px){.layout{display:flex;flex-direction:column;padding:12px 10px 24px}.stage{height:clamp(260px,48svh,480px)}.topbar{height:57px;padding-inline:10px}.brand{gap:6px}.brand-mark{width:25px;height:25px;border-radius:6px}.brand-mark svg{width:17px;height:17px}.brand strong{font-size:12px}.brand>div>span{display:none}.nav{padding:3px}.nav button{padding:6px 9px;font-size:11px}.tools{gap:4px}.tools .icon{width:27px;height:28px;flex-basis:27px}.tools svg{width:14px;height:14px}.practice{padding:11px}.grid-label{gap:4px;font-size:10px}.beat-grid{grid-template-columns:72px repeat(8,minmax(0,1fr));gap:4px}.marker span{display:none}.marker{padding:2px}.stage-footer{left:9px;bottom:8px}.scene-title{left:9px;top:9px}.beat-feedback{right:9px;top:9px}}
 @media(min-width:510px) and (max-width:740px){.sidebar{display:grid;grid-template-columns:1fr 1fr}.keys{grid-column:2}.lesson-panel{grid-row:span 2}}
 [hidden]{display:none!important}
+
+.scoreboard {
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:1px;
+  margin:0 0 13px;
+  padding:1px;
+  border-radius:9px;
+  background:#373041;
+  overflow:hidden;
+}
+.scoreboard>div {
+  padding:7px 11px;
+  background:#221e2a;
+  min-width:0;
+}
+.scoreboard dt {
+  font-size:10px;
+  color:#bcb2c9;
+  margin:0 0 2px;
+}
+.scoreboard dd {
+  margin:0;
+  line-height:1.15;
+  color:var(--text);
+  font-size:19px;
+  font-weight:780;
+  font-variant-numeric:tabular-nums;
+}
+.scoreboard .score-multiplier {background:#2c2539}
+.scoreboard .score-multiplier dd {color:var(--purple)}
+.scoreboard.boosted .score-multiplier {background:#333823}
+.scoreboard.boosted .score-multiplier dd {color:var(--acid)}
+
+.fairy-layer {
+  position:absolute;
+  inset:0;
+  z-index:3;
+  pointer-events:none;
+}
+.fairy-flight {
+  position:absolute;
+  top:16px;
+  left:16%;
+  translate:-50% 0;
+  width:clamp(56px,8%,88px);
+  animation:fairy-flight 11s ease-in-out infinite;
+}
+.fairy-flight img {
+  display:block;
+  width:100%;
+  height:auto;
+  filter:drop-shadow(0 0 9px #9d6cfa9c);
+}
+@keyframes fairy-flight {
+  0%,100% {left:16%; transform:translateY(19px) rotate(-9deg)}
+  16% {transform:translateY(3px) rotate(7deg)}
+  34% {transform:translateY(22px) rotate(10deg)}
+  50% {left:84%; transform:translateY(14px) rotate(8deg)}
+  66% {transform:translateY(2px) rotate(-6deg)}
+  83% {transform:translateY(22px) rotate(-11deg)}
+}
+@media(max-width:740px) {
+  .scoreboard>div {padding:7px 8px}
+  .scoreboard dd {font-size:16px}
+  .fairy-flight {top:38px}
+}
+@media(prefers-reduced-motion:reduce) {
+  .fairy-flight {left:50%; animation:none}
+}

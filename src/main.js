@@ -1,6 +1,7 @@
 import './style.css';
 import { audioClock, mute, sound, transportOutput } from './audio.js';
-import { drums, judge, lessons, patternAt, targetsFor, totalBars } from './lessons.js';
+import { drums, lessons, patternAt, targetsFor, totalBars } from './lessons.js';
+import { accuracyFor, createScore, expireNotes, multiplierFor, scoreStrike } from './scoring.js';
 import { createStudio } from './scene.js';
 
 const $ = id => document.getElementById(id);
@@ -24,12 +25,24 @@ button('reset-view','reset');
 button('metronome','metro');
 
 const storageKey = 'beatroom.completed.v1';
+const recordKey = 'beatroom.scores.v1';
 let completed = new Set();
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
   if (Array.isArray(saved)) completed = new Set(saved.filter(id => Number.isInteger(id) && id >= 0 && id < lessons.length));
 } catch {
   // The site remains playable when local browser storage is unavailable.
+}
+const bestScores = Array(lessons.length).fill(0);
+try {
+  const saved = JSON.parse(localStorage.getItem(recordKey) || '[]');
+  if (Array.isArray(saved)) {
+    for (const [index, value] of saved.slice(0, lessons.length).entries()) {
+      if (Number.isSafeInteger(value) && value > 0) bestScores[index] = value;
+    }
+  }
+} catch {
+  // Invalid or unavailable storage starts with no personal records.
 }
 const selection = { index:0, mode:'lesson', bpm:lessons[0].bpm, metro:true, muted:false };
 const currentLesson = () => lessons[selection.index];
@@ -40,6 +53,8 @@ let messageTimer;
 const hitTimers = new Map();
 const studio = createStudio($('scene'),$('markers'),$('scene-loading'),strike);
 const orderedDrums = [drums[2],drums[1],drums[0],...drums.slice(3)];
+const scoreFormat = new Intl.NumberFormat('zh-CN');
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const gridLabels = [1,'和',2,'和',3,'和',4,'和'];
 
 function message(text, lingering = false) {
@@ -51,6 +66,28 @@ function drumButton(drum, cssClass) {
   return `<button class="${cssClass}" data-hit="${drum.id}" style="--drum:${drum.color}"><kbd>${drum.key}</kbd><span>${drum.label}</span></button>`;
 }
 $('key-list').innerHTML = orderedDrums.map(drum => drumButton(drum,'key-item')).join('');
+
+function renderScore(score = run?.score, finished = false) {
+  const combo = (finished ? score?.maxCombo : score?.combo) ?? 0;
+  const multiplier = multiplierFor(combo);
+  $('scoreboard').hidden = selection.mode === 'free';
+  $('score-points').textContent = scoreFormat.format(score?.points ?? 0);
+  $('combo-label').textContent = finished ? '最高连击' : '连击';
+  $('score-combo').textContent = combo;
+  $('score-multiplier').textContent = '×' + multiplier;
+  $('scoreboard').classList.toggle('boosted', multiplier > 1);
+  const record = bestScores[selection.index];
+  $('score-best').textContent = record ? scoreFormat.format(record) : '—';
+}
+
+function cheer() {
+  if (reducedMotion.matches) return;
+  $('fairy').animate([
+    { transform:'scale(1)' },
+    { transform:'scale(1.23) rotate(-12deg)', filter:'drop-shadow(0 0 17px #e3fa87)' },
+    { transform:'scale(1)' },
+  ], { duration:510, easing:'ease-out' });
+}
 
 function renderSidebar() {
   $('progress-count').textContent = `${completed.size} / ${lessons.length} 完成`;
@@ -122,6 +159,7 @@ function configure(mode,index = selection.index) {
   renderedBar = -1;
   renderSidebar();
   renderControls();
+  renderScore();
   grid(0);
 }
 
@@ -139,10 +177,13 @@ function strike(id) {
   if (clock.state !== 'running') clock.resume().catch(console.error);
   sound(id);
   animateHit(id);
-  if (run?.mode !== 'practice' || clock.currentTime < run.start-run.window) return;
-  const result = judge(run.notes,id,clock.currentTime,run.window);
-  if (!result) run.extras++;
-  message(result || '未对上节拍');
+  if (!run?.score) return;
+  const now = clock.currentTime;
+  if (now < run.start - run.score.window || now >= run.start + run.limit * run.step) return;
+  const hit = scoreStrike(run.score, id, now);
+  renderScore();
+  if (hit.milestone) cheer();
+  message(hit.timing ? `${hit.timing} · +${hit.points}` : '敲错 · 连击中断');
 }
 function schedule() {
   if (!run) return;
@@ -168,23 +209,29 @@ function track() {
   if (!run) return;
   const now = run.clock.currentTime;
   const slot = Math.floor((now-run.start+.001)/run.step);
-  if (run.mode === 'practice') {
-    for (const note of run.notes) {
-      if (!note.result && note.time < now-run.window) note.result = '漏击';
-    }
+  if (run.score && expireNotes(run.score, now)) {
+    renderScore();
+    message('漏击 · 连击中断');
   }
   if (slot >= run.limit) {
-    const previous = run;
+    const { score } = run;
     stop(false);
-    if (previous.mode === 'practice') {
-      const correct = previous.notes.filter(note => note.result && note.result !== '漏击').length;
-      const score = Math.round(100 * correct / (previous.notes.length + previous.extras));
-      if (score >= 75) {
+    if (score) {
+      const accuracy = accuracyFor(score);
+      const newRecord = score.points > bestScores[selection.index];
+      if (newRecord) {
+        bestScores[selection.index] = score.points;
+        try { localStorage.setItem(recordKey,JSON.stringify(bestScores)); } catch {}
+      }
+      if (accuracy >= 75 && !completed.has(selection.index)) {
         completed.add(selection.index);
         try { localStorage.setItem(storageKey,JSON.stringify([...completed])); } catch {}
         renderSidebar();
       }
-      message(`准确率 ${score}% · ${score >= 75 ? '本课已完成' : '再练一轮'}`,true);
+      renderScore(score, true);
+      if (newRecord) cheer();
+      const outcome = accuracy >= 75 ? '本课已完成' : '再练一轮';
+      message(`准确率 ${accuracy}% · ${outcome}${newRecord ? ' · 新纪录' : ''}`,true);
     } else {
       message('示范结束');
     }
@@ -195,7 +242,7 @@ function track() {
     if (slot < 0) {
       message(`预备 ${Math.min(4,Math.ceil(-slot/2))}`,true);
     } else {
-      if (slot === 0) message('');
+      if (slot === 0 && $('feedback').textContent.startsWith('预备')) message('');
       const bar = Math.floor(slot/8);
       grid(bar,slot%8);
       const ids = run.mode === 'free' ? [] : Object.entries(patternAt(currentLesson(),bar))
@@ -217,6 +264,7 @@ function stop(resetGrid = true) {
   message('');
   if (resetGrid) grid(0);
   else grid(Math.max(0,renderedBar));
+  renderScore();
   renderControls();
 }
 function toggle(mode) {
@@ -232,7 +280,8 @@ function toggle(mode) {
   const start = clock.currentTime + .07 - next*step;
   run = {
     clock, mode, step, next, start, slot:NaN, limit:mode === 'free' ? Infinity : totalBars*8,
-    window:Math.min(.20,step*.48), bus:transportOutput(), notes:mode === 'practice' ? targetsFor(currentLesson(),selection.bpm,start) : [], extras:0,
+    bus:transportOutput(),
+    score:mode === 'practice' ? createScore(targetsFor(currentLesson(),selection.bpm,start), Math.min(.20,step*.48)) : null,
   };
   run.timer = setInterval(schedule,25);
   renderControls();
@@ -279,4 +328,5 @@ window.addEventListener('keydown',event => {
 document.addEventListener('visibilitychange',() => { if (document.hidden && run) stop(); });
 renderSidebar();
 renderControls();
+renderScore();
 grid(0);
