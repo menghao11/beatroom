@@ -20,9 +20,9 @@ export const lessons = [
 
 export const totalBars = 4;
 export const patternAt = (lesson, bar) => lesson.pattern[bar % lesson.pattern.length];
-export function targetsFor(lesson, bpm, start) {
+export function targetsFor(lesson, bpm, start, bars = totalBars) {
   const step = 30 / bpm;
-  return Array.from({ length: totalBars }, (_, bar) =>
+  return Array.from({ length: bars }, (_, bar) =>
     Object.entries(patternAt(lesson, bar)).flatMap(([id, hits]) =>
       hits.map(slot => ({ id, time: start + (bar * 8 + slot) * step, result: null }))
     )

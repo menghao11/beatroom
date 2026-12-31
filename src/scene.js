@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { drums } from './lessons.js';
+import { createVenue } from './venue.js';
 
 export function createStudio(host, markerLayer, loading, hitDrum) {
   let renderer;
@@ -22,6 +23,9 @@ export function createStudio(host, markerLayer, loading, hitDrum) {
   const camera = new THREE.PerspectiveCamera(48, 1, .045, 28);
   const view = { yaw:0, pitch:0 };
   let studio;
+  let room;
+  let venue;
+  let onStage = false;
   scene.add(new THREE.HemisphereLight('#d5baff','#32203e',2.35));
   function light(color, intensity, position, shadow = false) {
     const lamp = new THREE.DirectionalLight(color,intensity);
@@ -68,6 +72,8 @@ export function createStudio(host, markerLayer, loading, hitDrum) {
   new GLTFLoader().load(import.meta.env.BASE_URL + 'models/drum-studio.glb', result => {
     studio = result.scene;
     scene.add(studio);
+    room = studio.getObjectByName('Studio');
+    if (room) room.visible = !onStage;
     for (const drum of drums) {
       const part = studio.getObjectByName(drum.object);
       if (!part) continue;
@@ -96,7 +102,8 @@ export function createStudio(host, markerLayer, loading, hitDrum) {
 
   function beat(now) {
     camera.position.set(view.yaw * .21, 2.12 + view.pitch * .22, 2.55);
-    lookAt.set(view.yaw, .79 + view.pitch, -.63);
+    lookAt.set(view.yaw, (onStage ? 1.12 : .79) + view.pitch, -.63);
+    if (onStage) venue.update(now);
     camera.lookAt(lookAt);
     camera.updateMatrixWorld();
     if (studio) {
@@ -148,6 +155,20 @@ export function createStudio(host, markerLayer, loading, hitDrum) {
     if (hit) hitDrum(hit.object.userData.drum);
   });
   return {
+    setStage(active) {
+      onStage = active;
+      if (active && !venue) {
+        venue = createVenue();
+        scene.add(venue.group);
+      }
+      if (venue) venue.group.visible = active;
+      if (room) room.visible = !active;
+      scene.background.set(active ? '#120f22' : '#201529');
+      scene.fog.color.set(active ? '#16142a' : '#21152d');
+      this.reset();
+    },
+    setPlaying(playing) { venue?.setPlaying(playing); },
+    celebrate() { if (onStage) venue.cheer(performance.now()); },
     hit(id) { requested.set(id,performance.now()); },
     cue(ids) { for (const [id, marker] of markers) marker.classList.toggle('cue',ids.includes(id)); },
     reset() { view.yaw = 0; view.pitch = 0; }

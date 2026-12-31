@@ -75,3 +75,21 @@ export function transportOutput() {
   bus.connect(output);
   return bus;
 }
+
+export function playBacking(buffer, start, offset, bus) {
+  const source = audioClock().createBufferSource();
+  source.buffer = buffer;
+  source.connect(bus);
+  source.start(start, offset);
+  return source;
+}
+
+export function crowdCheer(bus, strength) {
+  const clock = audioClock();
+  const at = clock.currentTime;
+  filteredNoise(at, 'bandpass', 820, 1.5, .18 + .19*strength,bus);
+  filteredNoise(at+.08, 'bandpass', 1360, 1.15, .08 + .11*strength,bus);
+  tone(at+.085, 1470, 2390, .43, .075, 'sine',bus);
+  tone(at+.32, 2005, 1200, .31, .053, 'sine',bus);
+  tone(at+.58, 1280, 2080, .35, .045, 'sine',bus);
+}
