@@ -53,36 +53,41 @@ dialog{width:min(420px,calc(100vw - 32px));border:1px solid var(--line);border-r
 .fairy-layer {
   position:absolute;
   inset:0;
-  z-index:3;
+  z-index:2;
   pointer-events:none;
 }
 .fairy-flight {
   position:absolute;
-  top:16px;
-  left:16%;
+  top:8px;
+  left:50%;
   translate:-50% 0;
-  width:clamp(56px,8%,88px);
-  animation:fairy-flight 11s ease-in-out infinite;
+  width:clamp(100px,14%,128px);
+  animation:fairy-flight 12s ease-in-out 1s infinite;
+}
+.fairy-flight::before {
+  content:"";
+  position:absolute;
+  inset:4% -8% 3%;
+  background:radial-gradient(ellipse,#ba79ff61 0%,#9653e731 40%,transparent 71%);
 }
 .fairy-flight img {
+  position:relative;
   display:block;
   width:100%;
   height:auto;
-  filter:drop-shadow(0 0 9px #9d6cfa9c);
+  filter:drop-shadow(0 0 5px #e5c0ffba) drop-shadow(0 0 12px #a557fda0);
 }
 @keyframes fairy-flight {
-  0%,100% {left:16%; transform:translateY(19px) rotate(-9deg)}
-  16% {transform:translateY(3px) rotate(7deg)}
-  34% {transform:translateY(22px) rotate(10deg)}
-  50% {left:84%; transform:translateY(14px) rotate(8deg)}
-  66% {transform:translateY(2px) rotate(-6deg)}
-  83% {transform:translateY(22px) rotate(-11deg)}
+  0%,100% {left:50%; transform:translateY(0) rotate(0)}
+  25% {left:75%; transform:translateY(10px) rotate(9deg)}
+  50% {left:50%; transform:translateY(3px) rotate(-6deg)}
+  75% {left:25%; transform:translateY(13px) rotate(-10deg)}
 }
 @media(max-width:740px) {
   .scoreboard>div {padding:7px 8px}
   .scoreboard dd {font-size:16px}
-  .fairy-flight {top:38px}
+  .fairy-flight {top:29px; width:clamp(88px,21%,112px)}
 }
 @media(prefers-reduced-motion:reduce) {
-  .fairy-flight {left:50%; animation:none}
+  .fairy-flight {animation:none}
 }
